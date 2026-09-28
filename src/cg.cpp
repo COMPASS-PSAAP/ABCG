@@ -6,6 +6,10 @@
 
 #include "utils.hpp"
 
+#ifndef GPUS_PER_APU
+#define GPUS_PER_APU 1
+#endif
+
 __global__ void pack(const double* __restrict__ x,
                     const int* __restrict__ idx,
                     double* __restrict__ packed_buf,
@@ -333,6 +337,7 @@ int main(int argc, char* argv[])
     MPIL_Comm_init(&mpil_comm, MPI_COMM_WORLD);
 
     MPIL_Comm_topo_init(mpil_comm);
+    MPIL_Comm_update_locality(mpil_comm, GPUS_PER_APU);
     MPIL_Comm_device_init(mpil_comm);
 
     const char* filename = "Dubcova2.pm";
@@ -568,7 +573,7 @@ if (rank == 0) printf("norm b %e\n", norm_b);
                 t0 = MPI_Wtime();
                 for (int i = 0; i < n_iters; i++)
                 {
-                    HIP_CHECK(hipMemsetAsync(x_d, 0, A.local_rows*sizeof(double), 0));
+                    HIP_CHECK(hipMemsetAsync(x_d, 0, A.local_cols*sizeof(double), 0));
                     HIP_CHECK(hipStreamSynchronize(0));
                     CG(A, x_d, vec_x, b_d, vec_b, sendbuf, recvbuf,
                             vec_recv, persistent_spmv, persistent[idx]);

@@ -14,4 +14,5 @@ hipcc -o cg cg.cpp \
   -DGPU -DGPU_AWARE \
   -lrocsparse \
   -lrocblas \
+  -DGPUS_PER_APU=6 \
   -x none ../../locality_fork/build_gpu/liblocality_aware.a

@@ -40,5 +40,23 @@ if (USE_LOCALITY)
     target_link_libraries(abcg PUBLIC MPIAdvance::locality_aware)
 endif()
 
+option(USE_GPU "Build the GPU (HIP) version of CG" OFF)
+if (USE_GPU)
+    if (NOT USE_LOCALITY)
+        message(FATAL_ERROR "USE_GPU requires USE_LOCALITY=ON (the GPU CG uses MPI Advance).")
+    endif()
+    enable_language(HIP)
+    find_package(rocblas REQUIRED)
+    find_package(rocsparse REQUIRED)
+
+    add_library(abcgd src/gpu/cgd.cpp)
+    set_source_files_properties(src/gpu/cgd.cpp PROPERTIES LANGUAGE HIP)
+    target_include_directories(abcgd PUBLIC src)
+    # FindMPI only passes MPI's include dirs to C/C++ compiles, not HIP.
+    target_include_directories(abcgd PUBLIC ${MPI_CXX_INCLUDE_DIRS})
+    target_link_libraries(abcgd PUBLIC MPI::MPI_CXX roc::rocblas roc:rocsparse MPIAdvance::locality_aware)
+
+endif()
+
 add_subdirectory(benchmarks)
 

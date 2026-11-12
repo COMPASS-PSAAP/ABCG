@@ -46,3 +46,4 @@
 build/*
 plots/*.pdf
 **/.DS_Store
+build_gpu/*

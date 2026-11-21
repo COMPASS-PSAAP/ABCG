@@ -43,4 +43,42 @@ double inner_product(
     return comm.get_global_sum();
 }
 
+// Parallel SpMV: b = alpha * A * x + beta * b. Pack, start the halo exchange, multiply the on-proc
+// part while it is in flight, wait, then multiply the off-proc part using the received values.
+template <typename SComm>
+void spmv(double alpha,
+          GPUParMat& A,
+          double* x_d,
+          rocsparse_dnvec_descr vec_x,
+          double beta,
+          rocsparse_dnvec_descr vec_b,
+          rocsparse_dnvec_descr vec_recv,
+          SComm& comm)
+{
+    comm.pack(x_d);
+
+    comm.start();
+
+    spmv(A.sparse_handle,
+         A.d_on_proc.descr,
+         alpha,
+         vec_x,
+         beta,
+         vec_b,
+         A.d_on_proc.buf_size,
+         A.d_on_proc.buffer);
+
+    comm.wait();
+
+    spmv(A.sparse_handle,
+         A.d_off_proc.descr,
+         alpha,
+         vec_recv,
+         1.0,
+         vec_b,
+         A.d_off_proc.buf_size,
+         A.d_off_proc.buffer);
+    HIP_CHECK(hipStreamSynchronize(0));
+}
+
 #endif

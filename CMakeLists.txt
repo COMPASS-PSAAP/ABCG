@@ -48,6 +48,21 @@ if (USE_GPU)
     enable_language(HIP)
     find_package(rocblas REQUIRED)
     find_package(rocsparse REQUIRED)
+    # Stop early if locality_aware has no GPU neighbor algorithms (wrong branch or old header)
+    include(CheckCXXSourceCompiles)
+    get_target_property(LA_INCLUDES MPIAdvance::locality_aware INTERFACE_INCLUDE_DIRECTORIES)
+    set(CMAKE_REQUIRED_INCLUDES ${MPI_CXX_INCLUDE_DIRS} ${LA_INCLUDES})
+    set(CMAKE_REQUIRED_DEFINITIONS -DGPU -DGPU_AWARE)
+    check_cxx_source_compiles("
+        #include <mpi.h>
+        #include <locality_aware.h>
+        int main() { return NEIGHBOR_ALLTOALLV_GPU_STANDARD + NEIGHBOR_ALLTOALLV_INIT_GPU_STANDARD; }
+    " LOCALITY_HAS_GPU_ALGORITHMS)
+    unset(CMAKE_REQUIRED_INCLUDES)
+    unset(CMAKE_REQUIRED_DEFINITIONS)
+    if (NOT LOCALITY_HAS_GPU_ALGORITHMS)
+        message(FATAL_ERROR "locality_aware has no GPU neighbor algorithms. Use the develop branch, built with GPU and GPU_AWARE.")
+    endif()
 
     add_library(abcgd src/gpu/cgd.cpp)
     target_compile_definitions(abcgd PUBLIC GPU GPU_AWARE)

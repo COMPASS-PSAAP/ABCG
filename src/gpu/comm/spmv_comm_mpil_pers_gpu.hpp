@@ -27,6 +27,12 @@ class SpMVCommMPILPersGPU : public SpMVCommGPU
     {
         SpMVCommGPU::init(A_in, dA_in, sbuf_d, rbuf_d);
 
+        if (MPIL_COMM_WORLD == NULL)
+        {
+            printf("MPIL_COMM_WORLD is not set. Call MPIL_Init(MPI_COMM_WORLD) first.\n");
+            MPI_Abort(MPI_COMM_WORLD, 1);
+        }
+
         MPIL_Info* mpil_info;
         MPIL_Info_init(&mpil_info);
         MPIL_Topo* mpil_topo;

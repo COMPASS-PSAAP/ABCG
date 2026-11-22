@@ -50,11 +50,19 @@ if (USE_GPU)
     find_package(rocsparse REQUIRED)
 
     add_library(abcgd src/gpu/cgd.cpp)
+    target_compile_definitions(abcgd PUBLIC GPU GPU_AWARE)
     set_source_files_properties(src/gpu/cgd.cpp PROPERTIES LANGUAGE HIP)
     target_include_directories(abcgd PUBLIC src)
     # FindMPI only passes MPI's include dirs to C/C++ compiles, not HIP.
     target_include_directories(abcgd PUBLIC ${MPI_CXX_INCLUDE_DIRS})
-    target_link_libraries(abcgd PUBLIC MPI::MPI_CXX roc::rocblas roc:rocsparse MPIAdvance::locality_aware)
+    target_link_libraries(abcgd PUBLIC MPI::MPI_CXX roc::rocblas roc::rocsparse MPIAdvance::locality_aware)
+    # Cray MPICH needs the GTL library linked for GPU-aware MPI (MPICH_GPU_SUPPORT_ENABLED=1)
+    find_library(MPI_GTL_HSA mpi_gtl_hsa HINTS $ENV{CRAY_MPICH_ROOTDIR}/gtl/lib /opt/cray/pe/mpich/9.0.1/gtl/lib)
+    if (MPI_GTL_HSA)
+        target_link_libraries(abcgd PUBLIC ${MPI_GTL_HSA})
+    else()
+        message(WARNING "mpi_gtl_hsa not found, GPU-aware MPI will not work")
+    endif()
 
 endif()
 

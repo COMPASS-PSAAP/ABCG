@@ -69,7 +69,7 @@ static void init_spmv_buffer(rocsparse_handle handle,
                                    rocsparse_spmv_stage_buffer_size,
                                    &M.buf_size,
                                    NULL));
-    if (M.buf_size)
+    if (M.buf_size && !M.buffer)
     {
         HIP_CHECK(hipMalloc(&M.buffer, M.buf_size));
     }

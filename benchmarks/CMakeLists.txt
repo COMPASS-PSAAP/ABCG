@@ -6,7 +6,7 @@ if (USE_LOCALITY)
     target_link_libraries(benchmark_cg_mpil abcg)
 endif()
 
-if (USE_GPU AND USE_LOCALITY)
+if (USE_GPU)
     add_executable(benchmark_cgd benchmark_cgd.cpp)
     set_source_files_properties(benchmark_cgd.cpp PROPERTIES LANGUAGE HIP)
     target_link_libraries(benchmark_cgd abcgd abcg)

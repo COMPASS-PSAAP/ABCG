@@ -5,12 +5,16 @@
 #include <vector>
 
 #include "cg.hpp"
+#include "comm/allreduce_comm.hpp"
+#include "gpu/cgd.hpp"
+#include "gpu/comm/spmv_comm_mpi_gpu.hpp"
+#include "gpu/sparse_mat_gpu.hpp"
+#ifdef MPIL
 #include "comm/allreduce_comm_mpil.hpp"
 #include "comm/allreduce_comm_mpil_pers.hpp"
-#include "gpu/cgd.hpp"
 #include "gpu/comm/spmv_comm_mpil_gpu.hpp"
 #include "gpu/comm/spmv_comm_mpil_pers_gpu.hpp"
-#include "gpu/sparse_mat_gpu.hpp"
+#endif
 
 // Everything needed to check a solution: b - A*x on the device and its norm
 struct Problem
@@ -19,8 +23,8 @@ struct Problem
     GPUParMat* dA;
     double *x_d, *b_d, *r_d;
     rocsparse_dnvec_descr vec_x, vec_r, vec_recv;
-    SpMVCommMPILGPU* spmv_comm;
-    AllreduceCommMPIL* allreduce_comm;
+    SpMVCommMPIGPU* spmv_comm;
+    AllreduceComm* allreduce_comm;
     double norm_b;
 };
 
@@ -122,8 +126,10 @@ void sweep(Problem& p,
 int main(int argc, char* argv[])
 {
     MPI_Init(&argc, &argv);
+#ifdef MPIL
     MPIL_Init(MPI_COMM_WORLD);
     MPIL_Comm_device_init(MPIL_COMM_WORLD);
+#endif
 
     int rank, num_procs;
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
@@ -169,13 +175,12 @@ int main(int argc, char* argv[])
             &vec_recv, A.recv_comm.size_msgs, recvbuf, rocsparse_datatype_f64_r));
         init_spmv_buffers(dA, vec_x, vec_b, vec_recv);
 
-        // Comm objects used only to form b and check residuals
+        // Plain MPI comm objects, used to form b and check residuals
         double local_sum, global_sum;
-        SpMVCommMPILGPU check_spmv_comm;
-        AllreduceCommMPIL check_allreduce_comm;
+        SpMVCommMPIGPU check_spmv_comm;
+        AllreduceComm check_allreduce_comm;
         check_spmv_comm.init(A, dA, sendbuf, recvbuf);
         check_allreduce_comm.init(&local_sum, &global_sum);
-        MPIL_Set_alltoallv_neighbor_algorithm(NEIGHBOR_ALLTOALLV_GPU_STANDARD);
 
         // Set x to random values with a fixed seed, b = A*x
         // (x is reset to 0 before each CG)
@@ -205,6 +210,14 @@ int main(int argc, char* argv[])
                      &check_allreduce_comm,
                      norm_b};
 
+        // Plain MPI, no MPI Advance
+        if (rank == 0)
+        {
+            printf("Running plain MPI (no MPI Advance):\n");
+        }
+        run_cgd<SpMVCommMPIGPU, AllreduceComm>("MPI", p);
+
+#ifdef MPIL
         // MPI Advance methods to test
         std::vector<std::string> spmv_names               = {"Standard", "Locality"};
         std::vector<NeighborAlltoallvMethod> spmv_methods = {NEIGHBOR_ALLTOALLV_GPU_STANDARD,
@@ -256,6 +269,7 @@ int main(int argc, char* argv[])
                                                           set_pers_spmv,
                                                           pers_allreduce_names,
                                                           set_pers_allreduce);
+#endif
 
         ROCSPARSE_CHECK(rocsparse_destroy_dnvec_descr(vec_x));
         ROCSPARSE_CHECK(rocsparse_destroy_dnvec_descr(vec_b));
@@ -276,7 +290,9 @@ int main(int argc, char* argv[])
 
     free_gpu_par_mat(dA);
 
+#ifdef MPIL
     MPIL_Finalize();
+#endif
     MPI_Finalize();
     return 0;
 }

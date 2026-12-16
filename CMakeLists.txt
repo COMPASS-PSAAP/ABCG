@@ -40,37 +40,19 @@ if (USE_LOCALITY)
     target_link_libraries(abcg PUBLIC MPIAdvance::locality_aware)
 endif()
 
+
 option(USE_GPU "Build the GPU (HIP) version of CG" OFF)
 if (USE_GPU)
-    if (NOT USE_LOCALITY)
-        message(FATAL_ERROR "USE_GPU requires USE_LOCALITY=ON (the GPU CG uses MPI Advance).")
-    endif()
     enable_language(HIP)
     find_package(rocblas REQUIRED)
     find_package(rocsparse REQUIRED)
-    # Stop early if locality_aware has no GPU neighbor algorithms (wrong branch or old header)
-    include(CheckCXXSourceCompiles)
-    get_target_property(LA_INCLUDES MPIAdvance::locality_aware INTERFACE_INCLUDE_DIRECTORIES)
-    set(CMAKE_REQUIRED_INCLUDES ${MPI_CXX_INCLUDE_DIRS} ${LA_INCLUDES})
-    set(CMAKE_REQUIRED_DEFINITIONS -DGPU -DGPU_AWARE)
-    check_cxx_source_compiles("
-        #include <mpi.h>
-        #include <locality_aware.h>
-        int main() { return NEIGHBOR_ALLTOALLV_GPU_STANDARD + NEIGHBOR_ALLTOALLV_INIT_GPU_STANDARD; }
-    " LOCALITY_HAS_GPU_ALGORITHMS)
-    unset(CMAKE_REQUIRED_INCLUDES)
-    unset(CMAKE_REQUIRED_DEFINITIONS)
-    if (NOT LOCALITY_HAS_GPU_ALGORITHMS)
-        message(FATAL_ERROR "locality_aware has no GPU neighbor algorithms. Use the develop branch, built with GPU and GPU_AWARE.")
-    endif()
 
     add_library(abcgd src/gpu/cgd.cpp)
-    target_compile_definitions(abcgd PUBLIC GPU GPU_AWARE)
     set_source_files_properties(src/gpu/cgd.cpp PROPERTIES LANGUAGE HIP)
     target_include_directories(abcgd PUBLIC src)
     # FindMPI only passes MPI's include dirs to C/C++ compiles, not HIP.
     target_include_directories(abcgd PUBLIC ${MPI_CXX_INCLUDE_DIRS})
-    target_link_libraries(abcgd PUBLIC MPI::MPI_CXX roc::rocblas roc::rocsparse MPIAdvance::locality_aware)
+    target_link_libraries(abcgd PUBLIC MPI::MPI_CXX roc::rocblas roc::rocsparse)
     # Cray MPICH needs the GTL library linked for GPU-aware MPI (MPICH_GPU_SUPPORT_ENABLED=1)
     find_library(MPI_GTL_HSA mpi_gtl_hsa HINTS $ENV{CRAY_MPICH_ROOTDIR}/gtl/lib /opt/cray/pe/mpich/9.0.1/gtl/lib)
     if (MPI_GTL_HSA)
@@ -79,7 +61,27 @@ if (USE_GPU)
         message(WARNING "mpi_gtl_hsa not found, GPU-aware MPI will not work")
     endif()
 
-endif()
+    # MPI Advance is optional, as on the CPU side
+    if (USE_LOCALITY)
+        # Stop early if locality_aware has no GPU neighbor algorithms (wrong branch or old header)
+        include(CheckCXXSourceCompiles)
+        get_target_property(LA_INCLUDES MPIAdvance::locality_aware INTERFACE_INCLUDE_DIRECTORIES)
+        set(CMAKE_REQUIRED_INCLUDES ${MPI_CXX_INCLUDE_DIRS} ${LA_INCLUDES})
+        set(CMAKE_REQUIRED_DEFINITIONS -DGPU -DGPU_AWARE)
+        check_cxx_source_compiles("
+            #include <mpi.h>
+            #include <locality_aware.h>
+            int main() { return NEIGHBOR_ALLTOALLV_GPU_STANDARD + NEIGHBOR_ALLTOALLV_INIT_GPU_STANDARD; }
+        " LOCALITY_HAS_GPU_ALGORITHMS)
+        unset(CMAKE_REQUIRED_INCLUDES)
+        unset(CMAKE_REQUIRED_DEFINITIONS)
+        if (NOT LOCALITY_HAS_GPU_ALGORITHMS)
+            message(FATAL_ERROR "locality_aware has no GPU neighbor algorithms. Use the develop branch, built with GPU and GPU_AWARE.")
+        endif()
 
+        target_compile_definitions(abcgd PUBLIC GPU GPU_AWARE)
+        target_link_libraries(abcgd PUBLIC MPIAdvance::locality_aware)
+    endif()
+endif()
 add_subdirectory(benchmarks)
 

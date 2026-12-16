@@ -2,7 +2,6 @@
 
 #include "gpu/sparse_mat_gpu.hpp"
 #include "gpu/utils.hpp"
-#include "locality_aware.h"
 
 __global__ void pack_kernel(const double* __restrict__ x,
                             const int* __restrict__ idx,

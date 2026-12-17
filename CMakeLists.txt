@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.24)
 
+
+# GPU builds default to the ROCm compiler. Set CXX or -DCMAKE_CXX_COMPILER to override.
+if (USE_GPU AND NOT DEFINED ENV{CXX} AND NOT CMAKE_CXX_COMPILER)
+    set(CMAKE_CXX_COMPILER amdclang++)
+endif()
 project(ABCG CXX)
 
 # Text color settings taken from here
@@ -43,6 +48,15 @@ endif()
 
 option(USE_GPU "Build the GPU (HIP) version of CG" OFF)
 if (USE_GPU)
+    # Defaults for Tuolumne (MI300A). Pass -DCMAKE_HIP_ARCHITECTURES=... to override.
+    if (NOT DEFINED CMAKE_HIP_ARCHITECTURES)
+        set(CMAKE_HIP_ARCHITECTURES gfx942)
+    endif()
+    # Let find_package locate rocBLAS/rocSPARSE from the loaded ROCm module.
+    if (DEFINED ENV{ROCM_PATH})
+        list(APPEND CMAKE_PREFIX_PATH $ENV{ROCM_PATH})
+    endif()
+
     enable_language(HIP)
     find_package(rocblas REQUIRED)
     find_package(rocsparse REQUIRED)

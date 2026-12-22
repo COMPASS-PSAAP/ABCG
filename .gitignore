@@ -1,3 +1,6 @@
+# IDE settings
+*.vscode
+
 # Prerequisites
 *.d
 
@@ -43,3 +46,4 @@
 build/*
 plots/*.pdf
 **/.DS_Store
+build_gpu/*
